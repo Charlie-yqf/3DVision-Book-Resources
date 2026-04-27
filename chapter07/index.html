@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>PointNet 算法流程可视化</title>
+<style>
+body{margin:0;font-family:Arial;background:#0b1020;color:#e6edf3;text-align:center}
+h1{margin:16px}
+#controls{margin-bottom:10px}
+button{padding:8px 16px;margin:5px;border-radius:6px;border:none;background:#2563eb;color:white;font-size:14px;cursor:pointer}
+button:hover{background:#1d4ed8}
+svg{background:#020617;border-top:1px solid #334155}
+.label{fill:#e6edf3;font-size:13px}
+.title{fill:#93c5fd;font-size:14px;font-weight:bold}
+.small{font-size:11px;fill:#cbd5f5}
+.point{fill:#38bdf8}
+.feature{fill:#f59e0b}
+.global{fill:#22c55e}
+.layer{fill:#1e293b;stroke:#38bdf8;stroke-width:1.5;rx:6}
+.arrow{stroke:#94a3b8;stroke-width:1.8;marker-end:url(#arrow)}
+.fade{transition:opacity .5s}
+.hidden{opacity:0}
+</style>
+</head>
+<body>
+
+<h1>PointNet 网络结构流程可视化</h1>
+
+<div id="controls">
+<button onclick="prevStep()">上一步</button>
+<button onclick="nextStep()">下一步</button>
+</div>
+
+<div id="desc"></div>
+
+<svg width="1250" height="560">
+
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+<path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"></path>
+</marker>
+</defs>
+
+<!-- 输入标题 -->
+<text x="110" y="130" text-anchor="middle" class="title">输入点云</text>
+
+<!-- 点云 -->
+<g id="points"></g>
+
+<!-- 箭头1 -->
+<g id="arrow1" class="hidden fade">
+<line x1="190" y1="250" x2="250" y2="250" class="arrow"></line>
+<text x="220" y="235" class="small" text-anchor="middle">逐点处理</text>
+</g>
+
+<!-- Shared MLP -->
+<g id="mlp" class="hidden fade">
+
+<text x="330" y="130" text-anchor="middle" class="title">共享 MLP（逐点特征提取）</text>
+
+<rect class="layer" x="300" y="170" width="70" height="50"></rect>
+<text x="335" y="200" text-anchor="middle" class="small">全连接</text>
+<text x="335" y="215" text-anchor="middle" class="small">3 → 64</text>
+
+<rect class="layer" x="300" y="240" width="70" height="50"></rect>
+<text x="335" y="270" text-anchor="middle" class="small">全连接</text>
+<text x="335" y="285" text-anchor="middle" class="small">64 → 128</text>
+
+<rect class="layer" x="300" y="310" width="70" height="50"></rect>
+<text x="335" y="340" text-anchor="middle" class="small">全连接</text>
+<text x="335" y="355" text-anchor="middle" class="small">128 → 1024</text>
+
+</g>
+
+<!-- 箭头2 -->
+<g id="arrow2" class="hidden fade">
+<line x1="380" y1="250" x2="450" y2="250" class="arrow"></line>
+<text x="415" y="235" class="small" text-anchor="middle">特征向量</text>
+</g>
+
+<!-- 点特征 -->
+<g id="features" class="hidden fade"></g>
+<text id="featureTitle" x="510" y="130" text-anchor="middle" class="title hidden fade">点特征（1024维）</text>
+
+<!-- 箭头3 -->
+<g id="arrow3" class="hidden fade">
+<line x1="560" y1="250" x2="620" y2="250" class="arrow"></line>
+<text x="590" y="235" class="small" text-anchor="middle">对称函数</text>
+</g>
+
+<!-- 最大池化 -->
+<g id="pool" class="hidden fade">
+
+<text x="670" y="130" text-anchor="middle" class="title">对称特征聚合</text>
+
+<rect class="layer" x="640" y="210" width="80" height="80"></rect>
+<text x="680" y="245" text-anchor="middle" class="small">最大</text>
+<text x="680" y="265" text-anchor="middle" class="small">池化</text>
+
+</g>
+
+<!-- 箭头4 -->
+<g id="arrow4" class="hidden fade">
+<line x1="720" y1="250" x2="780" y2="250" class="arrow"></line>
+<text x="750" y="235" class="small" text-anchor="middle">全局特征</text>
+</g>
+
+<!-- 全局特征 -->
+<circle id="global" cx="820" cy="250" r="26" class="global hidden fade"></circle>
+<text id="globalLabel" x="820" y="300" text-anchor="middle" class="small hidden fade">1024维全局特征</text>
+
+<!-- 箭头5 -->
+<g id="arrow5" class="hidden fade">
+<line x1="850" y1="250" x2="910" y2="250" class="arrow"></line>
+</g>
+
+<!-- 分类器 -->
+<g id="fc" class="hidden fade">
+
+<text x="960" y="130" text-anchor="middle" class="title">分类器（MLP）</text>
+
+<rect class="layer" x="930" y="170" width="70" height="50"></rect>
+<text x="965" y="200" text-anchor="middle" class="small">全连接</text>
+<text x="965" y="215" text-anchor="middle" class="small">1024 → 512</text>
+
+<rect class="layer" x="930" y="240" width="70" height="50"></rect>
+<text x="965" y="270" text-anchor="middle" class="small">全连接</text>
+<text x="965" y="285" text-anchor="middle" class="small">512 → 256</text>
+
+<rect class="layer" x="930" y="310" width="70" height="50"></rect>
+<text x="965" y="340" text-anchor="middle" class="small">Softmax</text>
+
+</g>
+
+<!-- 分类概率 -->
+<g id="classes" class="hidden fade"></g>
+<text id="classTitle" x="1100" y="130" text-anchor="middle" class="title hidden fade">类别概率</text>
+
+</svg>
+
+<script>
+
+const desc=document.getElementById("desc")
+
+const descriptions=[
+"步骤1：输入无序点云数据（N × 3 坐标）",
+"步骤2：共享 MLP 对每个点独立提取特征",
+"步骤3：每个点被映射为 1024 维特征向量",
+"步骤4：通过最大池化聚合得到全局特征",
+"步骤5：全连接分类器输出类别概率"
+]
+
+let step=0
+
+const pointsGroup=document.getElementById("points")
+const featuresGroup=document.getElementById("features")
+const classGroup=document.getElementById("classes")
+
+function rand(a,b){return a+Math.random()*(b-a)}
+
+function generatePoints(){
+for(let i=0;i<70;i++){
+let c=document.createElementNS("http://www.w3.org/2000/svg","circle")
+c.setAttribute("cx",rand(60,160))
+c.setAttribute("cy",rand(180,320))
+c.setAttribute("r",4)
+c.setAttribute("class","point")
+pointsGroup.appendChild(c)
+}
+}
+
+function generateFeatures(){
+if(featuresGroup.childNodes.length>0) return
+for(let i=0;i<45;i++){
+let c=document.createElementNS("http://www.w3.org/2000/svg","circle")
+c.setAttribute("cx",rand(470,560))
+c.setAttribute("cy",rand(180,320))
+c.setAttribute("r",4)
+c.setAttribute("class","feature")
+featuresGroup.appendChild(c)
+}
+}
+
+function generateClasses(){
+classGroup.innerHTML=""
+
+/* 模拟类别及概率 */
+const classes=["飞机","汽车","椅子","桌子","灯"]
+let probs=[Math.random(),Math.random(),Math.random(),Math.random(),Math.random()]
+
+/* 归一化概率 */
+let sum=probs.reduce((a,b)=>a+b,0)
+probs=probs.map(v=>v/sum)
+
+for(let i=0;i<classes.length;i++){
+let y=190+i*45
+let width=probs[i]*140
+
+/* 类别名称 */
+let label=document.createElementNS("http://www.w3.org/2000/svg","text")
+label.setAttribute("x",1030)
+label.setAttribute("y",y+15)
+label.setAttribute("class","small")
+label.textContent=classes[i]
+classGroup.appendChild(label)
+
+/* 概率条 */
+let bar=document.createElementNS("http://www.w3.org/2000/svg","rect")
+bar.setAttribute("x",1080)
+bar.setAttribute("y",y)
+bar.setAttribute("width",width)
+bar.setAttribute("height",22)
+bar.setAttribute("rx",4)
+bar.setAttribute("fill","#22c55e")
+classGroup.appendChild(bar)
+
+/* 概率数值 */
+let value=document.createElementNS("http://www.w3.org/2000/svg","text")
+value.setAttribute("x",1080+width+8)
+value.setAttribute("y",y+16)
+value.setAttribute("class","small")
+value.textContent=(probs[i]*100).toFixed(1)+"%"
+classGroup.appendChild(value)
+}
+}
+
+function show(id){document.getElementById(id).classList.remove("hidden")}
+function hide(id){document.getElementById(id).classList.add("hidden")}
+
+function update(){
+
+hide("arrow1");hide("arrow2");hide("arrow3");hide("arrow4");hide("arrow5")
+hide("mlp");hide("pool");hide("global");hide("fc")
+hide("featureTitle");hide("globalLabel");hide("classTitle")
+
+featuresGroup.classList.add("hidden")
+classGroup.classList.add("hidden")
+
+if(step>=1){show("arrow1");show("mlp")}
+
+if(step>=2){
+show("arrow2")
+featuresGroup.classList.remove("hidden")
+show("featureTitle")
+generateFeatures()
+}
+
+if(step>=3){show("arrow3");show("pool")}
+
+if(step>=4){
+show("arrow4")
+show("global")
+show("globalLabel")
+show("arrow5")
+show("fc")
+show("classTitle")
+classGroup.classList.remove("hidden")
+generateClasses()
+}
+
+
+desc.innerText=descriptions[step]
+}
+
+function nextStep(){
+step++
+if(step>4)step=0
+update()
+}
+
+function prevStep(){
+step--
+if(step<0)step=4
+update()
+}
+
+/* 初始化 */
+generatePoints()
+update()
+
+</script>
+
+</body>
+</html>

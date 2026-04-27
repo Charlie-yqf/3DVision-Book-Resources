@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeRF 神经辐射场 - 显眼白底教学演示 (慢速修复版)</title>
+    
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            },
+            startup: {
+                typeset: false
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+    
+    <style>
+        :root {
+            --bg-main: #ffffff;
+            --bg-panel: #f8fafc;
+            --border-color: #e2e8f0;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --accent-blue: #0ea5e9;
+            --accent-purple: #8b5cf6;
+            --accent-gold: #f59e0b;
+        }
+        
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #ffffff;
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 25px;
+            z-index: 10;
+        }
+        
+        h1 {
+            color: var(--text-main);
+            font-weight: 300;
+            letter-spacing: 2px;
+            margin: 0 0 10px 0;
+            font-size: 28px;
+        }
+        
+        h1 span {
+            color: var(--accent-blue);
+            font-weight: 600;
+        }
+        
+        .dashboard {
+            display: flex;
+            width: 1100px;
+            height: 550px;
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.03);
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 350px;
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border-color);
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+        }
+        
+        .step-indicator {
+            font-size: 12px;
+            color: var(--accent-gold);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        
+        .panel-title {
+            font-size: 22px;
+            color: var(--text-main);
+            margin: 0 0 20px 0;
+            line-height: 1.3;
+        }
+        
+        .panel-content {
+            font-size: 14px;
+            color: var(--text-muted);
+            line-height: 1.7;
+            flex-grow: 1;
+        }
+        
+        .panel-content strong {
+            color: var(--text-main);
+        }
+        
+        .math-box {
+            background: rgba(14, 165, 233, 0.04);
+            border-left: 3px solid var(--accent-purple);
+            padding: 10px;
+            margin: 15px 0;
+            border-radius: 4px;
+            font-size: 13px;
+            color: var(--text-main);
+            overflow-x: auto;
+        }
+        
+        .canvas-container {
+            flex-grow: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+        }
+        
+        canvas {
+            display: block;
+            width: 100%;
+            height: calc(100% - 70px);
+        }
+        
+        .controls {
+            height: 70px;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 30px;
+            background: var(--bg-panel);
+        }
+        
+        .progress-bar {
+            display: flex;
+            gap: 10px;
+            flex-grow: 1;
+            margin: 0 20px;
+        }
+        
+        .progress-dot {
+            height: 4px;
+            flex-grow: 1;
+            background: rgba(0,0,0,0.05);
+            border-radius: 2px;
+            transition: all 0.3s ease;
+        }
+        
+        .progress-dot.active {
+            background: var(--accent-blue);
+            box-shadow: 0 0 8px rgba(14, 165, 233, 0.3);
+        }
+        
+        .btn {
+            background: #fff;
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 500;
+        }
+        
+        .btn:hover {
+            background: var(--bg-panel);
+            border-color: var(--accent-blue);
+            color: var(--accent-blue);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1><span>NeRF</span> 神经辐射场核心原理演示</h1>
+        <p style="color: #64748b; margin: 0; font-size: 14px;">Neural Radiance Fields: Synthesis by Optimizing Continuous Volumetric Functions</p>
+    </div>
+
+    <div class="dashboard">
+        <div class="sidebar">
+            <div class="step-indicator" id="stepIndicator">Phase 1 of 4</div>
+            <h2 class="panel-title" id="panelTitle">加载中...</h2>
+            <div class="panel-content" id="panelContent"></div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="nerfCanvas" width="750" height="480"></canvas>
+            
+            <div class="controls">
+                <button class="btn" id="playBtn">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l15 8-15 8z"/></svg> 暂停演示
+                </button>
+                <div class="progress-bar">
+                    <div class="progress-dot active" id="dot0"></div>
+                    <div class="progress-dot" id="dot1"></div>
+                    <div class="progress-dot" id="dot2"></div>
+                    <div class="progress-dot" id="dot3"></div>
+                </div>
+                <button class="btn" id="nextBtn">
+                    进入下一阶段 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l3.057-3 11.943 12-11.943 12-3.057-3 9-9z"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('nerfCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let frameCount = 0;
+        let isPlaying = true;
+        let currentPhase = 0; 
+        
+        // 【核心修改点 1】：将单阶段持续帧数从 400 增加到 800，让整体动画速度减慢一倍
+        const phaseDuration = 800; 
+
+        const COLORS = {
+            blue: '#0ea5e9',
+            purple: '#8b5cf6',
+            gold: '#f59e0b',
+            textMain: '#1e293b'
+        };
+
+        const phaseData = [
+            {
+                title: "稀疏视角与相机位姿<br>(Sparse Input Views)",
+                content: "NeRF 将场景表示为一个<strong>连续的辐射场</strong>。<br><br>它的输入是一组使用运动恢复结构 (SfM) 提取了精确相机位姿的 2D 图像。<br><br>模型抛弃了传统的离散多边形网格 (Mesh) 或体素 (Voxel)，而是试图通过这些多视角观测，反推隐式三维空间。"
+            },
+            {
+                title: "射线步进与分层采样<br>(Ray Marching & Sampling)",
+                content: "对于目标视图的每个像素，向场景发射一条光线 $\\mathbf{r}(t) = \\mathbf{o} + t\\mathbf{d}$。<br><br>为了高效计算，我们在光线上进行<strong>分层随机采样</strong>，提取 3D 坐标 $\\mathbf{x} = (x, y, z)$ 以及观测视角方向 $\\mathbf{d} = (\\theta, \\phi)$。<br><br><div class='math-box'>$\\mathbf{r}(t)$: 射线方程<br>$\\mathbf{o}$: 相机光心位置<br>$\\mathbf{d}$: 射线方向向量</div>"
+            },
+            {
+                title: "位置编码与 MLP<br>(Positional Encoding & MLP)",
+                content: "直接将 $(x,y,z)$ 输入神经网络会导致渲染结果模糊（低频偏好）。<br><br>NeRF 引入了<strong>高频位置编码 $\\gamma(\\cdot)$</strong>，将坐标映射到高维空间，再送入多层感知机 (MLP)。<br><br><div class='math-box'>$$\\gamma(p) = (\\sin(2^0\\pi p), \\cos(2^0\\pi p), \\dots)$$</div><br>MLP 最终预测出该点的：<br>1. <strong>体积密度 $\\sigma$</strong><br>2. <strong>辐射颜色 $\\mathbf{c}$</strong>"
+            },
+            {
+                title: "体渲染方程合成图像<br>(Volume Rendering Equation)",
+                content: "利用经典图形学中的<strong>体渲染积分</strong>，将射线上所有点的颜色按其密度和透射率进行积分，计算出该像素的最终颜色。<br><br><div class='math-box'>$$C(\\mathbf{r}) = \\int_{t_n}^{t_f} T(t) \\sigma(\\mathbf{r}(t)) \\mathbf{c}(\\mathbf{r}(t), \\mathbf{d}) dt$$</div><br>其中透射率 $T(t)$ 保证了物体前方的遮挡关系。"
+            }
+        ];
+
+        function updateUI() {
+            document.getElementById('stepIndicator').innerText = `Phase ${currentPhase + 1} of 4`;
+            for(let i=0; i<4; i++) {
+                document.getElementById(`dot${i}`).className = i === currentPhase ? "progress-dot active" : "progress-dot";
+            }
+            document.getElementById('panelTitle').innerHTML = phaseData[currentPhase].title;
+            const contentDiv = document.getElementById('panelContent');
+            contentDiv.innerHTML = phaseData[currentPhase].content;
+            
+            if (window.MathJax && window.MathJax.typesetPromise) {
+                MathJax.typesetClear([contentDiv]);
+                MathJax.typesetPromise([contentDiv]).catch((err) => console.log('MathJax 渲染错误:', err));
+            }
+        }
+
+        function draw3DCore(cx, cy, rotation) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.shadowBlur = 0; 
+
+            ctx.fillStyle = `rgba(14, 165, 233, 0.7)`;
+            for(let i=0; i<40; i++) {
+                let angle = i * 0.5 + rotation;
+                let r = 30 + Math.sin(i * 1.2 + rotation) * 15;
+                let x = Math.cos(angle) * r;
+                let y = Math.sin(angle) * r * 0.5; 
+                ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI*2); ctx.fill();
+            }
+
+            ctx.strokeStyle = COLORS.purple;
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(0, 0, 45, 20, 0, 0, Math.PI*2); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(0, 0, 20, 45, Math.PI/2, 0, Math.PI*2); ctx.stroke();
+            
+            let grad = ctx.createRadialGradient(0,0,0, 0,0,15);
+            grad.addColorStop(0, "rgba(245, 158, 11, 1)");
+            grad.addColorStop(1, "rgba(245, 158, 11, 0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.arc(0,0,15,0,Math.PI*2); ctx.fill();
+            
+            ctx.restore();
+        }
+
+        function drawPremiumCamera(x, y, angle) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+            
+            ctx.fillStyle = "rgba(0, 0, 0, 0.03)";
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(30, -15); ctx.lineTo(30, 15); ctx.fill();
+            
+            ctx.fillStyle = COLORS.purple;
+            ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI*2); ctx.fill();
+            
+            ctx.strokeStyle = "#000"; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.rect(-5, -3, 10, 6); ctx.stroke();
+            
+            ctx.restore();
+        }
+
+        function render() {
+            if (!isPlaying) return;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.strokeStyle = "rgba(0, 0, 0, 0.03)";
+            ctx.lineWidth = 1;
+            for(let i=0; i<750; i+=40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 480); ctx.stroke(); }
+            for(let i=0; i<480; i+=40) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(750, i); ctx.stroke(); }
+
+            const centerX = 500;
+            const centerY = 240;
+            const progress = (frameCount % phaseDuration) / phaseDuration;
+            const smoothProg = Math.sin(progress * Math.PI / 2); 
+
+            if (currentPhase === 0) {
+                // 【核心修改点 2】：降低中心物体的基础自转速度 (从 0.01 降到 0.005)
+                draw3DCore(centerX, centerY, frameCount * 0.005);
+                
+                const numCams = 8;
+                for (let i = 0; i < numCams; i++) {
+                    const angle = (i / numCams) * Math.PI * 2 + (progress * Math.PI * 0.5);
+                    const rX = 160; const rY = 60; 
+                    const cx = centerX + Math.cos(angle) * rX;
+                    const cy = centerY + Math.sin(angle) * rY;
+                    
+                    const lookAngle = Math.atan2(centerY - cy, centerX - cx);
+                    drawPremiumCamera(cx, cy, lookAngle);
+                    
+                    if (progress > 0.1 && Math.random() > 0.95) {
+                        ctx.strokeStyle = COLORS.blue;
+                        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(centerX, centerY); ctx.stroke();
+                    }
+                }
+            } 
+            else if (currentPhase === 1) {
+                draw3DCore(centerX, centerY, frameCount * 0.005);
+                
+                const camX = 250; const camY = 240;
+                drawPremiumCamera(camX, camY, 0);
+                
+                const rayLength = 350;
+                const currentRayLen = smoothProg * rayLength;
+                
+                ctx.strokeStyle = COLORS.blue;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.moveTo(camX + 10, camY); ctx.lineTo(camX + 10 + currentRayLen, camY); ctx.stroke();
+
+                if (progress > 0.3) {
+                    ctx.fillStyle = COLORS.gold;
+                    ctx.font = "bold 12px Arial";
+                    for(let i = 0; i < 6; i++) {
+                        // 【核心修改点 3】：降低采样点的跳动抖动频率 (从 0.1 降到 0.05)
+                        const jitter = Math.sin(frameCount * 0.05 + i) * 3; 
+                        const px = camX + 80 + i * 40 + jitter;
+                        if (px < camX + 10 + currentRayLen) {
+                            ctx.beginPath(); ctx.arc(px, camY, 3.5, 0, Math.PI*2); ctx.fill();
+                            if(i === 3) {
+                                ctx.fillStyle = COLORS.textMain;
+                                ctx.fillText("x, y, z", px - 15, camY - 18);
+                                ctx.fillText("θ, φ", px - 10, camY + 28);
+                                ctx.strokeStyle = COLORS.gold; ctx.lineWidth = 1;
+                                ctx.beginPath(); ctx.moveTo(px, camY-2); ctx.lineTo(px, camY-15); ctx.stroke();
+                            }
+                            ctx.fillStyle = COLORS.gold; 
+                        }
+                    }
+                }
+            }
+            else if (currentPhase === 2) {
+                ctx.fillStyle = COLORS.textMain;
+                ctx.font = "bold 14px monospace";
+                ctx.fillText("x,y,z", 100, 210);
+                ctx.fillText("θ,φ", 100, 310);
+                
+                ctx.strokeStyle = COLORS.purple;
+                ctx.lineWidth = 2;
+                ctx.fillStyle = "rgba(14, 165, 233, 0.05)";
+                ctx.fillRect(160, 180, 60, 160);
+                ctx.strokeRect(160, 180, 60, 160);
+                
+                ctx.fillStyle = COLORS.blue;
+                ctx.font = "bold 16px Arial";
+                ctx.fillText("γ(·)", 175, 265);
+                ctx.font = "11px Arial"; ctx.fillStyle = COLORS.textMain;
+                ctx.fillText("高频映射", 170, 282);
+
+                if(progress < 0.3) {
+                    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1;
+                    ctx.beginPath(); ctx.arc(140 + (progress/0.3)*20, 205, 4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+                    ctx.beginPath(); ctx.arc(140 + (progress/0.3)*20, 305, 4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+                }
+
+                const startX = 280;
+                const layers = [4, 6, 6, 6, 4, 2];
+                ctx.strokeStyle = "rgba(0,0,0,0.06)";
+                ctx.lineWidth = 1;
+                
+                for(let l=0; l<layers.length; l++) {
+                    const nx = startX + l * 60;
+                    for(let n=0; n<layers[l]; n++) {
+                        const ny = 260 + (n - layers[l]/2) * 25 + 12.5;
+                        
+                        if(l > 0) {
+                            for(let pn=0; pn<layers[l-1]; pn++) {
+                                const pnx = startX + (l-1) * 60;
+                                const pny = 260 + (pn - layers[l-1]/2) * 25 + 12.5;
+                                ctx.beginPath(); ctx.moveTo(pnx, pny); ctx.lineTo(nx, ny); ctx.stroke();
+                            }
+                        }
+                        
+                        ctx.fillStyle = l === layers.length-1 ? COLORS.gold : COLORS.purple;
+                        ctx.beginPath(); ctx.arc(nx, ny, 4.5, 0, Math.PI*2); ctx.fill();
+                        ctx.strokeStyle = "#000"; ctx.lineWidth=0.5; ctx.stroke();
+                    }
+                }
+                
+                if (progress > 0.3 && progress < 0.8) {
+                    const actProg = (progress - 0.3) / 0.5;
+                    const activeLayer = Math.floor(actProg * 5);
+                    const cx = startX + activeLayer * 60 + (actProg * 5 % 1) * 60;
+                    ctx.fillStyle = COLORS.blue; ctx.shadowBlur = 0;
+                    ctx.beginPath(); ctx.arc(cx, 260, 7, 0, Math.PI*2); ctx.fill();
+                    ctx.strokeStyle = "#000"; ctx.lineWidth=1; ctx.stroke();
+                }
+
+                ctx.fillStyle = COLORS.gold;
+                ctx.font = "bold 14px monospace";
+                ctx.fillText("RGB (c)", 620, 230);
+                ctx.fillText("Density (σ)", 620, 290);
+            }
+            else if (currentPhase === 3) {
+                const camX = 150; const camY = 240;
+                drawPremiumCamera(camX, camY, 0);
+                
+                ctx.strokeStyle = "rgba(0,0,0,0.1)"; ctx.setLineDash([5, 5]);
+                ctx.beginPath(); ctx.moveTo(camX + 20, camY-20); ctx.lineTo(600, camY-60); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(camX + 20, camY+20); ctx.lineTo(600, camY+60); ctx.stroke();
+                ctx.setLineDash([]);
+
+                let accumAlpha = 0;
+                for(let i=0; i<15; i++) {
+                    const px = 250 + i * 20;
+                    if (px < 250 + smoothProg * 300) {
+                        const density = Math.sin(i * 0.5) * 0.5 + 0.5; 
+                        accumAlpha += density * 0.1;
+                        
+                        ctx.fillStyle = `rgba(245, 158, 11, ${density * 0.9})`; 
+                        ctx.beginPath(); ctx.ellipse(px, camY, 8, 20 + i*1.5, 0, 0, Math.PI*2); ctx.fill();
+
+                        if (i === 7) {
+                            ctx.fillStyle = COLORS.textMain;
+                            ctx.font = "italic bold 28px serif";
+                            ctx.fillText("∫", px - 5, camY - 45);
+                            ctx.font = "bold 12px Arial";
+                            ctx.fillText("积分叠加", px+20, camY - 45);
+                        }
+                    }
+                }
+
+                ctx.fillStyle = "rgba(255,255,255,0.8)";
+                ctx.strokeStyle = COLORS.purple;
+                ctx.lineWidth = 2.5;
+                ctx.fillRect(camX + 40, camY - 30, 8, 60);
+                ctx.strokeRect(camX + 40, camY - 30, 8, 60);
+                
+                if (progress > 0.5) {
+                    ctx.fillStyle = `rgba(245, 158, 11, ${Math.min(accumAlpha * 1.5, 1)})`; 
+                    ctx.shadowBlur = 0;
+                    ctx.fillRect(camX + 41.5, camY - 5, 5, 10);
+                    
+                    ctx.fillStyle = COLORS.textMain;
+                    ctx.font = "bold 12px Arial";
+                    ctx.fillText("合成的像素", camX - 10, camY - 40);
+                }
+            }
+
+            frameCount++;
+            if (frameCount % phaseDuration === 0) {
+                currentPhase = (currentPhase + 1) % 4;
+                updateUI();
+            }
+            requestAnimationFrame(render);
+        }
+
+        const playBtn = document.getElementById('playBtn');
+        playBtn.addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            playBtn.innerHTML = isPlaying 
+                ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l15 8-15 8z"/></svg> 暂停演示' 
+                : '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> 继续播放';
+            if (isPlaying) render();
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            currentPhase = (currentPhase + 1) % 4;
+            frameCount = 0; 
+            updateUI();
+        });
+
+        window.onload = () => {
+            updateUI();
+            render();
+            setTimeout(updateUI, 1000); 
+        };
+    </script>
+</body>
+</html>

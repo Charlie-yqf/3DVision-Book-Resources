@@ -1,1 +1,0 @@
-<img src="../../assets/12S.gif" style="max-width: 100%;">
